@@ -187,6 +187,15 @@ type Model struct {
 	dragStartCol  int
 	dragEndLine   int
 	dragEndCol    int
+
+	// in-TUI self-updater state
+	latestVersion   string
+	updateTarget    string
+	updateStage     string // "", "confirm", "installing", "done", "error"
+	updateErr       error
+	updateRestarted bool
+	pendingRestart  bool
+	shouldRestart   bool
 }
 
 // New creates the initial model (connection screen).
@@ -235,10 +244,10 @@ func New(opts ...NewOpts) *Model {
 }
 
 // Init implements tea.Model. With an initial DSN it connects immediately,
-// skipping the connection screen.
+// skipping the connection screen, while checking for updates in the background.
 func (m *Model) Init() tea.Cmd {
 	if m.opts.InitialCfg != nil {
-		return m.doConnect(*m.opts.InitialCfg)
+		return tea.Batch(m.doConnect(*m.opts.InitialCfg), checkUpdateCmd())
 	}
-	return nil
+	return checkUpdateCmd()
 }

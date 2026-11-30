@@ -29,6 +29,18 @@ func (m *Model) handleWorkspaceKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.ZoomPane):
 		m.toggleZoom()
 		return m, nil
+	case key.Matches(msg, m.keys.ResizeLeft):
+		m.resizePane(-paneResizeStepX, 0)
+		return m, nil
+	case key.Matches(msg, m.keys.ResizeRight):
+		m.resizePane(paneResizeStepX, 0)
+		return m, nil
+	case key.Matches(msg, m.keys.ResizeUp):
+		m.resizePane(0, paneResizeStepY)
+		return m, nil
+	case key.Matches(msg, m.keys.ResizeDown):
+		m.resizePane(0, -paneResizeStepY)
+		return m, nil
 	case key.Matches(msg, m.keys.FocusSidebar):
 		m.maximized = false
 		m.showSidebar = true
@@ -70,6 +82,64 @@ func (m *Model) handleWorkspaceKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleEditorKeys(msg)
 	}
 	return m, nil
+}
+
+const (
+	paneResizeStepX = 2
+	paneResizeStepY = 1
+)
+
+// resizePane adjusts the workspace dividers via keyboard (Alt+Arrows).
+// dx shifts the sidebar divider right/left; dy shifts the editor divider up/down.
+func (m *Model) resizePane(dx, dy int) {
+	innerW := m.width - 2
+	if innerW < 1 {
+		innerW = 1
+	}
+	contentH := m.height - 4
+	if contentH < 1 {
+		contentH = 1
+	}
+	layout := screens.ComputeLayout(innerW, contentH, m.showSidebar, m.showMain, m.showEditor, m.sidebarW, m.editorH)
+
+	changed := false
+	if dx != 0 && layout.ShowSidebar && (layout.ShowMain || layout.ShowEditor) {
+		maxSidebarW := innerW - screens.RightMinW - 1
+		if maxSidebarW >= screens.SidebarMinW {
+			next := clampInt(layout.SidebarW+dx, screens.SidebarMinW, maxSidebarW)
+			if next != m.sidebarW {
+				m.sidebarW = next
+				changed = true
+			}
+		}
+	}
+	if dy != 0 && layout.ShowMain && layout.ShowEditor {
+		maxEditorH := contentH - screens.MainMinH - 1
+		if maxEditorH >= screens.EditorMinH {
+			next := clampInt(layout.EditorH+dy, screens.EditorMinH, maxEditorH)
+			if next != m.editorH {
+				m.editorH = next
+				changed = true
+				if m.structure {
+					newLayout := screens.ComputeLayout(innerW, contentH, m.showSidebar, m.showMain, m.showEditor, m.sidebarW, m.editorH)
+					m.clampStructureScroll(newLayout.MainH - 2)
+				}
+			}
+		}
+	}
+	if changed {
+		m.persistLayout()
+	}
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 // visiblePanels returns how many workspace panes are currently visible.

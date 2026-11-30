@@ -13,6 +13,9 @@ import (
 
 // View implements tea.Model.
 func (m *Model) View() string {
+	if m.updateStage != "" {
+		return m.renderUpdateModal(m.width, m.height)
+	}
 	if m.showHelp {
 		return m.renderHelp()
 	}
@@ -195,7 +198,7 @@ func (m *Model) renderFooter() string {
 						{"r", "refresh"},
 						{"pgup/pgdn", "page"},
 						{"tab", "next"},
-						{"right-click", "resize"},
+						{"alt+←→↑↓", "resize"},
 					})
 				}
 			case screens.FocusEditor:
@@ -209,7 +212,7 @@ func (m *Model) renderFooter() string {
 					if tab, ok := m.editor.Data.(*store.TabularData); ok && len(tab.Columns) > 1 {
 						bindings = []binding{
 							{"ctrl+r", "run"},
-							{"alt+←/→", "cols"},
+							{"shift+←/→", "cols"},
 							{"alt+c", "copy"},
 							{"ctrl+l", "clear"},
 							{"esc", "back"},
@@ -218,6 +221,15 @@ func (m *Model) renderFooter() string {
 				}
 				left = footerBindings(bindings)
 			}
+		}
+	}
+
+	if m.latestVersion != "" {
+		updateHint := styles.StyleWarn.Render("[alt+u] update " + m.latestVersion)
+		if left != "" {
+			left = updateHint + styles.StyleFooter.Render(" · ") + left
+		} else {
+			left = updateHint
 		}
 	}
 

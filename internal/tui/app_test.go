@@ -37,6 +37,7 @@ func queryLimitsForRows(maxRows int) store.QueryLimits {
 // helper for their real duration; tiny durations keep the tests fast.
 func init() {
 	clipboardWriteAll = func(text string) error { return nil }
+	checkLatestRelease = func() (string, error) { return "", nil }
 	screens.CursorBlink = time.Millisecond
 	FlashMessageDuration = time.Millisecond
 }
@@ -1681,28 +1682,28 @@ func TestModel_EditorHorizontalScroll_KeysAndMouse(t *testing.T) {
 		t.Errorf("initial editor colScroll = %d, want 0", m.editorScreen.ColScroll())
 	}
 
-	// Pressing Alt+Left at col 0 should stay at 0
-	step(t, m, tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+	// Pressing Shift+Left at col 0 should stay at 0
+	step(t, m, tea.KeyMsg{Type: tea.KeyShiftLeft})
 	if m.editorScreen.ColScroll() != 0 {
 		t.Errorf("editor colScroll = %d, want 0", m.editorScreen.ColScroll())
 	}
 
-	// Pressing Alt+Right advances editor colScroll
-	step(t, m, tea.KeyMsg{Type: tea.KeyRight, Alt: true})
+	// Pressing Shift+Right advances editor colScroll
+	step(t, m, tea.KeyMsg{Type: tea.KeyShiftRight})
 	if m.editorScreen.ColScroll() != 1 {
-		t.Errorf("editor colScroll = %d, want 1 after Alt+Right", m.editorScreen.ColScroll())
+		t.Errorf("editor colScroll = %d, want 1 after Shift+Right", m.editorScreen.ColScroll())
 	}
 
-	// Pressing Alt+Right again advances
-	step(t, m, tea.KeyMsg{Type: tea.KeyRight, Alt: true})
+	// Pressing Alt+l also advances
+	step(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l"), Alt: true})
 	if m.editorScreen.ColScroll() != 2 {
-		t.Errorf("editor colScroll = %d, want 2 after second Alt+Right", m.editorScreen.ColScroll())
+		t.Errorf("editor colScroll = %d, want 2 after Alt+l", m.editorScreen.ColScroll())
 	}
 
-	// Pressing Alt+Left goes back
-	step(t, m, tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+	// Pressing Shift+Left goes back
+	step(t, m, tea.KeyMsg{Type: tea.KeyShiftLeft})
 	if m.editorScreen.ColScroll() != 1 {
-		t.Errorf("editor colScroll = %d, want 1 after Alt+Left", m.editorScreen.ColScroll())
+		t.Errorf("editor colScroll = %d, want 1 after Shift+Left", m.editorScreen.ColScroll())
 	}
 
 	// Horizontal wheel right over editor results pane (wy=24)
@@ -1863,5 +1864,78 @@ func TestModel_BrowseDialogRenderAndMouse(t *testing.T) {
 	step(t, m, tea.MouseMsg{X: cancelClick.xMin + 1, Y: cancelClick.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if m.browseDialog != browseDialogNone {
 		t.Fatalf("dialog = %v, want none after cancel click", m.browseDialog)
+	}
+}
+
+func TestModel_AltArrowsResizePanesFromAnyFocus(t *testing.T) {
+	m := connect(t)
+	// Reset persisted layout so auto sizes apply cleanly.
+	m.sidebarW = 0
+	m.editorH = 0
+
+	// Width=100 -> innerW=98, auto sidebarW=19; Height=30 -> contentH=26, auto editorH=9.
+	initial := screens.ComputeLayout(98, 26, m.showSidebar, m.showMain, m.showEditor, m.sidebarW, m.editorH)
+
+	// From sidebar: Alt+Right widens sidebar, Alt+Left shrinks it.
+	pressAlt(t, m, "1")
+	step(t, m, tea.KeyMsg{Type: tea.KeyRight, Alt: true})
+	if m.sidebarW != initial.SidebarW+paneResizeStepX {
+		t.Fatalf("sidebarW = %d, want %d after Alt+Right", m.sidebarW, initial.SidebarW+paneResizeStepX)
+	}
+	step(t, m, tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+	if m.sidebarW != initial.SidebarW {
+		t.Fatalf("sidebarW = %d, want %d after Alt+Left", m.sidebarW, initial.SidebarW)
+	}
+
+	// From main: Alt+Up grows editor, Alt+Down shrinks editor.
+	pressAlt(t, m, "2")
+	step(t, m, tea.KeyMsg{Type: tea.KeyUp, Alt: true})
+	if m.editorH != initial.EditorH+paneResizeStepY {
+		t.Fatalf("editorH = %d, want %d after Alt+Up", m.editorH, initial.EditorH+paneResizeStepY)
+	}
+	step(t, m, tea.KeyMsg{Type: tea.KeyDown, Alt: true})
+	if m.editorH != initial.EditorH {
+		t.Fatalf("editorH = %d, want %d after Alt+Down", m.editorH, initial.EditorH)
+	}
+
+	// From editor (even while focused on textarea): Alt+Right and Alt+Up still resize panes.
+	pressAlt(t, m, "3")
+	step(t, m, tea.KeyMsg{Type: tea.KeyRight, Alt: true})
+	step(t, m, tea.KeyMsg{Type: tea.KeyUp, Alt: true})
+	if m.sidebarW != initial.SidebarW+paneResizeStepX {
+		t.Fatalf("sidebarW from editor = %d, want %d", m.sidebarW, initial.SidebarW+paneResizeStepX)
+	}
+	if m.editorH != initial.EditorH+paneResizeStepY {
+		t.Fatalf("editorH from editor = %d, want %d", m.editorH, initial.EditorH+paneResizeStepY)
+	}
+
+	// Verify sizes were persisted to prefs.
+	loaded, err := prefs.Load()
+	if err != nil {
+		t.Fatalf("prefs.Load: %v", err)
+	}
+	if loaded.SidebarWidth != m.sidebarW || loaded.EditorHeight != m.editorH {
+		t.Errorf("persisted layout = (%d, %d), want (%d, %d)",
+			loaded.SidebarWidth, loaded.EditorHeight, m.sidebarW, m.editorH)
+	}
+
+	// Clamping to min bounds.
+	for range 50 {
+		step(t, m, tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+		step(t, m, tea.KeyMsg{Type: tea.KeyDown, Alt: true})
+	}
+	if m.sidebarW != screens.SidebarMinW {
+		t.Errorf("clamped min sidebarW = %d, want %d", m.sidebarW, screens.SidebarMinW)
+	}
+	if m.editorH != screens.EditorMinH {
+		t.Errorf("clamped min editorH = %d, want %d", m.editorH, screens.EditorMinH)
+	}
+
+	// Hidden sidebar ignores horizontal resize without clobbering sidebarW.
+	savedW := m.sidebarW
+	pressAlt(t, m, "b")
+	step(t, m, tea.KeyMsg{Type: tea.KeyRight, Alt: true})
+	if m.sidebarW != savedW {
+		t.Errorf("sidebarW changed while sidebar hidden: %d != %d", m.sidebarW, savedW)
 	}
 }

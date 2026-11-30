@@ -8,6 +8,7 @@
 /relm-mcp
 /relm-mcp.exe
 /bin/
+/dist/
 *.exe~
 
 # Example databases

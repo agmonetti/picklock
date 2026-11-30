@@ -110,11 +110,13 @@ picklock --read-only redis://localhost:6379/0
 | `Alt+M` | Toggle main data view |
 | `Alt+Q` | Toggle query editor |
 | `Alt+Z` | Zoom / maximize active pane |
+| `Alt+←→↑↓` | Resize workspace panes (sidebar width / editor height) |
 | `Ctrl+R` | Run query (SQL / MQL / RESP / CQL / Cypher) |
 | `Esc` | Cancel running query or return from detail/structure |
 | `Ctrl+L` | Clear editor |
 | `↑↓` (editor) | Query history |
-| `←→` (main) / `Alt+←→` (editor) | Scroll table columns horizontally |
+| `←→` (main) / `Shift+←→` or `Alt+h/l` (editor) | Scroll table columns horizontally |
+| `Alt+U` (or `u` when not typing) | Install available update in-place and restart TUI |
 | `Ctrl+N` | New connection |
 | `Ctrl+S` | Save connection |
 | `Ctrl+P` | Settings (timeout, page size and saved result limits; [scope/defaults](USAGE.md#settings-and-saved-limits)) |

@@ -11,6 +11,7 @@ import (
 	"github.com/agmonetti/picklock/internal/browser"
 	"github.com/agmonetti/picklock/internal/editor"
 	"github.com/agmonetti/picklock/internal/tui/screens"
+	"github.com/agmonetti/picklock/internal/version"
 )
 
 // termGetSize is a seam for the size guard tests.
@@ -56,14 +57,38 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.clampStructureScroll(layout.MainH - 2)
 		}
 	case tea.KeyMsg:
+		if m.updateStage != "" {
+			if msg.String() == "ctrl+c" {
+				if m.updateStage == "installing" {
+					return m, nil
+				}
+				m.Close()
+				return m, tea.Quit
+			}
+			return m.handleUpdateModalKeys(msg)
+		}
+
 		switch msg.String() {
 		case "ctrl+c":
-			m.closeDetailCell()
+			m.Close()
 			return m, tea.Quit
 		case "q":
 			if !m.typing() {
-				m.closeDetailCell()
+				m.Close()
 				return m, tea.Quit
+			}
+		case "alt+u":
+			if m.latestVersion != "" && !m.exporting && !m.detailSaving && m.browseDialog == browseDialogNone {
+				m.updateErr = nil
+				m.updateStage = "confirm"
+				return m, nil
+			}
+		case "u":
+			if !m.typing() && m.latestVersion != "" && !m.exporting && !m.detailSaving &&
+				m.browseDialog == browseDialogNone && !m.showDetail && !m.showHelp {
+				m.updateErr = nil
+				m.updateStage = "confirm"
+				return m, nil
 			}
 		case "?":
 			if !m.typing() {
@@ -338,6 +363,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.clampSidebar()
 		return m, nil
+
+	case updateCheckMsg:
+		if msg.latest != "" && version.Compare(version.Version, msg.latest) < 0 {
+			m.latestVersion = msg.latest
+		}
+		return m, nil
+
+	case updateInstallMsg:
+		return m, m.handleUpdateInstallMsg(msg)
+
+	case updateRestartMsg:
+		m.Close()
+		m.shouldRestart = m.pendingRestart
+		return m, tea.Quit
 
 	case clearMessageMsg:
 		if msg.seq == m.msgSeq {

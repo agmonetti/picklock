@@ -19,7 +19,7 @@ import (
 // wheel scrolls the pane under the pointer. Page changes from the wheel run in
 // the background; the returned cmd carries the navigation.
 func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
-	if m.showHelp {
+	if m.updateStage != "" || m.showHelp {
 		return nil
 	}
 	if m.browseDialog != browseDialogNone {
